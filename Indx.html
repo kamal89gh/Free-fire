@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Fire Tournament</title>
+<style>
+:root{--bg:#14202b;--card:#1f303f;--text:#f3f6f8;--mute:#a9bccb;--gold:#ffc233}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding:24px 16px}
+main{max-width:400px;margin:auto}
+h1{font-size:2rem;line-height:1.1;border-left:8px solid var(--gold);padding-left:12px}
+input,button{width:100%;padding:14px;font-size:1rem;border-radius:6px;margin-top:10px}
+input{background:var(--card);color:var(--text);border:1px solid #476076}
+button{background:var(--gold);color:#14202b;border:0;font-weight:700}
+.link{background:none;color:var(--mute);text-decoration:underline}
+#msg{color:var(--gold);min-height:1.4em}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Free Fire Tournament</h1>
+<p id="msg" role="status"></p>
+
+<section id="auth">
+  <div id="extra" hidden>
+    <input id="username" placeholder="Free Fire username">
+    <input id="uid" inputmode="numeric" placeholder="Free Fire UID">
+  </div>
+  <input id="email" type="email" placeholder="Gmail">
+  <input id="password" type="password" placeholder="पासवर्ड (कम से कम 6 अक्षर)">
+  <button id="go">साइन इन करें</button>
+  <button id="swap" class="link">नया अकाउंट बनाएँ</button>
+</section>
+
+<section id="home" hidden>
+  <p id="info"></p>
+  <button id="out">साइन आउट करें</button>
+</section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAJtBxE2AspjRXeQJyVAKA9sWEcNyZeRVA",
+  authDomain: "free-fire-tunamet-b19ea.firebaseapp.com",
+  projectId: "free-fire-tunamet-b19ea",
+  storageBucket: "free-fire-tunamet-b19ea.firebasestorage.app",
+  messagingSenderId: "979246669203",
+  appId: "1:979246669203:web:39cec18dcd2e299a8e1c66"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+let signup = false, busy = false;
+
+$("swap").onclick = () => {
+  signup = !signup;
+  $("extra").hidden = !signup;
+  $("go").textContent = signup ? "अकाउंट बनाएँ" : "साइन इन करें";
+  $("swap").textContent = signup ? "पहले से अकाउंट है? साइन इन करें" : "नया अकाउंट बनाएँ";
+  $("msg").textContent = "";
+};
+
+$("go").onclick = async () => {
+  const email = $("email").value.trim(), password = $("password").value;
+  const username = $("username").value.trim(), uid = $("uid").value.trim();
+  if (!email || !password || (signup && (!username || !uid))) {
+    $("msg").textContent = "सारे खाने भरिए।";
+    return;
+  }
+  busy = true; $("go").disabled = true; $("msg").textContent = "रुकिए...";
+  try {
+    if (signup) {
+      const { user } = await createUserWithEmailAndPassword(auth, email, password);
+      try {
+        await setDoc(doc(db, "users", user.uid), { username, ffUid: uid, email: user.email, points: 0 });
+      } catch (e) {
+        await deleteUser(user);
+        throw e;
+      }
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+    $("msg").textContent = "";
+    busy = false;
+    await show(auth.currentUser);
+  } catch (e) {
+    const text = {
+      "auth/email-already-in-use": "इस Gmail से अकाउंट पहले से है।",
+      "auth/invalid-credential": "Gmail या पासवर्ड गलत है।",
+      "auth/weak-password": "पासवर्ड कम से कम 6 अक्षर का रखिए।",
+      "auth/invalid-email": "Gmail सही से लिखिए।",
+      "permission-denied": "डेटाबेस के रूल्स ने रोक दिया। Firestore के Rules डालिए।"
+    };
+    $("msg").textContent = text[e.code] || "गड़बड़: " + e.code;
+  }
+  busy = false; $("go").disabled = false;
+};
+
+async function show(user) {
+  $("auth").hidden = !!user;
+  $("home").hidden = !user;
+  if (!user) return;
+  try {
+    const d = (await getDoc(doc(db, "users", user.uid))).data();
+    $("info").textContent = d ? `${d.username} (UID ${d.ffUid}), पॉइंट्स: ${d.points}` : user.email;
+  } catch (e) {
+    $("info").textContent = user.email;
+  }
+}
+onAuthStateChanged(auth, u => { if (!busy) show(u); });
+$("out").onclick = () => signOut(auth);
+</script>
+</body>
+</html>
